@@ -1,0 +1,2 @@
+success run 7
+signing password found in: secret KEYSTORE_PASSWORD (length 28)
