@@ -229,3 +229,28 @@ body.empire-open { cursor: auto !important; }
 .ach b { display: block; font-size: 13px; color: #f3f1f2; }
 .ach.got b { color: #f2c94c; }
 .ach small { font-size: 11.5px; color: #8d8a8c; }
+
+/* ---- ruler, crest, mastery ---- */
+.rtabs { overflow-x: auto; scrollbar-width: none; }
+.rtabs::-webkit-scrollbar { display: none; }
+.rtabs button { flex: 1 0 auto; padding: 8px 10px; white-space: nowrap; }
+.emp-name { display: flex; align-items: center; gap: 9px; }
+.emp-crest { display: inline-flex; flex: none; }
+.emp-crest .crest, .ruler-big .crest { filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+.emp-ruler { display: block; font-size: 11px; font-weight: 500; color: #e2c46f; letter-spacing: 0; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ruler-big { display: flex; align-items: center; gap: 16px; margin: 6px 0 10px; }
+.ruler-big b { display: block; font-size: 17px; color: #f2e1a6; line-height: 1.3; }
+.ruler-big small { color: #8d8a8c; font-size: 12px; }
+.crest-edit { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.ce-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ce-row > span { width: 62px; font-size: 12px; color: #8d8a8c; flex: none; }
+.ce-row .chip { padding: 4px 9px; font-size: 12px; text-transform: capitalize; }
+.ce-row .chip.ico { padding: 4px 6px; display: inline-flex; }
+.ce-row .chip.ico svg { width: 16px; height: 16px; }
+.ce-row .sw { width: 24px; height: 24px; }
+.mast { display: grid; grid-template-columns: auto 1fr; gap: 4px 9px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.mast i { width: 9px; height: 9px; border-radius: 50%; }
+.mast b { font-size: 13.5px; color: #f3f1f2; } .mast small { display: block; font-size: 12px; color: #8d8a8c; }
+.mast-bar { grid-column: 2; height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+.mast-bar span { display: block; height: 100%; }
+.s-b.mw { color: #f2c94c; }

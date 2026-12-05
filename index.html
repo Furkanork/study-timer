@@ -1275,6 +1275,7 @@
     if (endAt) return;
     if (pendingNext) setMode(pendingNext);
     if (remaining <= 0) remaining = total;
+    if (remaining >= total) sessionPauses = 0;
     clearDone();
     commitNoteCard();
     unlockAudio();
@@ -1299,7 +1300,8 @@
     setStartBtn(false);
   }
 
-  function pause() { stop(); setStatus("Paused"); render(); renderMeta(); wake(); }
+  let sessionPauses = 0;          // pauses in the current focus session (for "perfect focus")
+  function pause() { if (mode === "focus") sessionPauses++; stop(); setStatus("Paused"); render(); renderMeta(); wake(); }
 
   function reset() {
     stop();
@@ -1365,6 +1367,8 @@
       pendingNext = nextMode(true);
       msg = pendingNext === "long" ? "Great work! Time for a long break" : "Focus done — take a short break";
       const doneSubj = currentSubj, doneLen = total;
+      window.dispatchEvent(new CustomEvent("studytimer:session", { detail: { sid: doneSubj, secs: doneLen, perfect: sessionPauses === 0, skill: currentSkill } }));
+      sessionPauses = 0;
       setTimeout(() => toast("+" + fmtDur(doneLen) + " " + (doneSubj === NONE ? "focused" : "logged to " + subjName(doneSubj)),
         doneSubj === NONE ? "#d9d6d8" : subjColor(doneSubj)), 300);
       showNoteCard(today(), doneSubj, doneLen);
@@ -1779,6 +1783,7 @@
   function commitNoteCard() {
     if ($("noteCard").hidden || !pendingNote) return;
     const ok = addNote(pendingNote.k, pendingNote.sid, $("ncInput").value, pendingNote.secs);
+    if (ok) window.dispatchEvent(new CustomEvent("studytimer:note", { detail: { sid: pendingNote.sid, text: $("ncInput").value.trim().slice(0, 200), day: pendingNote.k } }));
     $("noteCard").hidden = true;
     pendingNote = null;
     if (ok) toast("Note saved", "#d9d6d8");
@@ -2241,6 +2246,7 @@
 })();
 </script>
 <script src="empire.js"></script>
+<script src="empire-ruler.js"></script>
 <script src="extras.js"></script>
 <script src="onboarding.js"></script>
 <script src="tools.js"></script>

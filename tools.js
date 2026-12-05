@@ -284,5 +284,6 @@
     // planned minutes per subject for a given day (used by the empire's daily decrees)
     planFor: k => planDay(k).map(x => ({ sid: x.sid, secs: x.mins * 60 })),
     dueCount: () => due().length,
+    masteredCount: () => cards.data.list.filter(c => (c.iv || 0) >= 21).length,
   };
 })();

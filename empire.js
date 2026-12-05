@@ -375,6 +375,15 @@
     return { owner, capital, rivals: rivals.map(R => ({ name: names(true), cap: R.cap })) };
   }
 
+  // ---------- plugins (empire-*.js add features through Empire.core.use) ----------
+  const plugins = [];
+  function hook(name, ...a) {
+    const out = [];
+    for (const pl of plugins) if (typeof pl[name] === "function") { try { const r = pl[name](...a); if (r != null && r !== false) out.push(r); } catch (e) { console.warn("plugin", name, e); } }
+    return out;
+  }
+  const hookSum = (name, ...a) => hook(name, ...a).reduce((s, x) => s + (+x || 0), 0);
+
   // ---------- state ----------
   let st = load();
   function load() {
@@ -427,11 +436,11 @@
   }
   const merchantPeace = () => st && st.rivals ? st.rivals.filter((R, i) => persona(i + 1) === "merchant" && atPeace(i + 1)).length * .05 : 0;
   const seasonVal = k => { const s = st ? season() : null; return s && s[k] || 0; };
-  const goldMult = () => 1 + seasonVal("gold") + merchantPeace() + Math.min(.5, countKind("trade") * (tech("guilds") ? .07 : .05)) + (st && st.decrees ? streakBonus() : 0)
+  const goldMult = () => 1 + hookSum("goldBonus") + seasonVal("gold") + merchantPeace() + Math.min(.5, countKind("trade") * (tech("guilds") ? .07 : .05)) + (st && st.decrees ? streakBonus() : 0)
     + (tech("banking") ? .1 : 0) + (tech("internet") ? .15 : 0) + (wonderDone("trade") ? .15 : 0)
     + Math.min(.6, countKind("math") * .06) + (wonderDone("math") ? .2 : 0);
-  const ptsMult = () => 1 + seasonVal("pts") + (tech("printing") ? .1 : 0) + (wonderDone("learn") ? .1 : 0) + Math.min(.3, countKind("learn") * .03);
-  const techDiscount = () => Math.min(.48, countKind("science") * .08) + (wonderDone("science") ? .25 : 0);
+  const ptsMult = () => 1 + hookSum("ptsBonus") + seasonVal("pts") + (tech("printing") ? .1 : 0) + (wonderDone("learn") ? .1 : 0) + Math.min(.3, countKind("learn") * .03);
+  const techDiscount = () => Math.min(.75, Math.min(.48, countKind("science") * .08) + (wonderDone("science") ? .25 : 0) + hookSum("techDiscount"));
   const repelChance = () => Math.min(.85, .5 + (tech("fortify") ? .1 : 0) + (wonderDone("law") ? .25 : 0));
   function provPop(p) {
     const o = map.P[p]; let pop = TERRAIN[o.t].pop + (o.coastal ? 4 : 0);
@@ -561,6 +570,7 @@
     const rep = { week: w, lines: [], tribute: 0 };
     rivalsGrow(w, rep);
     resolveEvent(w, rep);
+    hook("weekly", w, rep);
     for (const [sid, s] of subs) {
       const done = weekSecs(w, sid) / 3600;
       if (done >= s.target) { rep.tribute += 20; rep.lines.push({ sid, done, target: s.target, ok: true }); continue; }
@@ -599,7 +609,7 @@
       cands.sort((a, b) => score(b) - score(a));
       const p = cands[0];
       tried.push(p);
-      if ((hasKind(p, "law") && Math.random() < repelChance()) || (hasKind(p, "listen") && Math.random() < .2)) { repelled.push(p); continue; }
+      if ((hasKind(p, "law") && Math.random() < repelChance()) || (hasKind(p, "listen") && Math.random() < .2) || hook("repel", p, enemy).length) { repelled.push(p); continue; }
       let taker = enemy;
       if (!taker) {
         const tally = {};
@@ -1034,6 +1044,7 @@
     processWeeks();
     if (map || (st.wars && Object.keys(st.wars).length) || ST.activeSubjects().some(([, s]) => s.exam)) { ensureMap(); updateWars(); }
     updateDecrees(silent);
+    if (map) hook("onSync", silent);
     if (st.founded < weekOf(todayK())) { ensureMap(); updateEvents(); }
     if (map) checkAchievements(silent && !st.ach);
     if (JSON.stringify(st) !== before) save();
@@ -1355,6 +1366,7 @@
       }
       ctx.restore();
     }
+    hook("drawScreen", ctx, S, cw, ch);
     // buildings + capital
     const r = clamp(4 + view.s * 3.2, 7, 12);
     const subs = SUBJ();
@@ -1378,7 +1390,8 @@
         ctx.restore();
       });
     }
-    if (sel >= 0 || spied.length) rafId = requestAnimationFrame(draw);
+    hook("drawTop", ctx, S, cw, ch);
+    if (sel >= 0 || spied.length || hook("animating").length) rafId = requestAnimationFrame(draw);
   }
   function drawTown(cx, cy, n, ink, fill, era) {
     const w = 5, gap = 1.2, tot = n * w + (n - 1) * gap;
@@ -1491,7 +1504,8 @@
     const owned = ownedList();
     const pop = owned.reduce((s, p) => s + provPop(p), 0);
     const E = ERAS[eraIdx()], next = ERAS[eraIdx() + 1];
-    $("empName").textContent = st.name;
+    const t = hook("titleHtml")[0];
+    if (t) $("empName").innerHTML = t; else $("empName").textContent = st.name;
     const hrs = totals().all / 3600;
     $("empSub").innerHTML = `${rankOf(owned.length)} · <span class="era-chip">${ERAS[viewEra()].name}</span>`
       + (next ? ` <span class="era-next" title="Total focus hours unlock the next era">${next.name} in ${Math.max(0, next.hours - hrs).toFixed(1)}h</span>` : "");
@@ -1548,6 +1562,7 @@
     } else {
       body += `<p class="s-note">Not on your border yet — expand towards it first.</p>`;
     }
+    body += hook("sheet", p).join("");
     sh.innerHTML = `<div class="s-head"><div><div class="s-name">${esc(P.name)}</div>
       <div class="s-meta">${TERRAIN[P.t].label}${P.coastal ? " · Coast" : ""} · <span style="color:${o === 0 ? st.color : o > 0 ? rivalColors(ERAS[era])[(o - 1) % 6] : "inherit"}">${ownerName}</span>${o > 0 ? ` · <em class="pers" title="${esc(PERS[persona(o)].desc)}">${PERS[persona(o)].label}</em>` : ""}</div></div>
       <button class="eb sm" id="sheetX" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${body}`;
@@ -1555,6 +1570,7 @@
   }
   $("empSheet").addEventListener("click", e => {
     if (e.target.closest("#sheetX")) { select(-1); return; }
+    if (hook("sheetClick", e, sel).length) return;
     const b = e.target.closest("button[data-claim],button[data-build]");
     if (!b || b.disabled) return;
     if (b.dataset.claim) {
@@ -1618,7 +1634,7 @@
       const sub = SUBJ()[w.sid];
       out += `<button class="pill court war" data-open="war" data-key="${esc(key)}" title="Exam campaign">${SWORDS}vs ${esc(st.rivals[w.enemy - 1].name)} · ${esc(sub ? sub.name : "")} <b>${hrs.toFixed(1)}</b>/${w.goal}h · ${days}d</button>`;
     }
-    return out;
+    return out + hook("pills").join("");
   }
   function renderStrip() {
     let el = $("empStrip");
@@ -1637,6 +1653,7 @@
     el.hidden = !parts.length;
   }
   $("empRes").addEventListener("click", e => {
+    if (hook("pillClick", e).length) return;
     const b = e.target.closest("[data-open]"); if (!b) return;
     if (b.dataset.open === "decrees") showDecrees();
     else if (b.dataset.open === "event") showEvent();
@@ -1706,13 +1723,14 @@
     });
   }
   let realmTab = "won";
-  const realmTabs = cur => `<div class="rtabs">${[["won", "Wonders"], ["tech", "Tech"], ["dip", "Diplomacy"], ["tro", "Trophies"]].map(([k, l]) => `<button class="${k === cur ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  const realmTabs = cur => `<div class="rtabs">${[["won", "Wonders"], ["tech", "Tech"], ["dip", "Diplomacy"], ["tro", "Trophies"]].concat(hook("tabs").flat()).map(([k, l]) => `<button class="${k === cur ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>`;
   function tabClick(e) { const t = e.target.closest("[data-tab]"); if (!t) return false; showRealm(t.dataset.tab); return true; }
   function showRealm(tab) {
     realmTab = tab;
     if (tab === "dip") return showDiplomacy();
     if (tab === "tech") return showTech();
     if (tab === "tro") return showTrophies();
+    if (hook("showTab", tab).length) return;
     showWonders();
   }
   function showWonders() {
@@ -1774,6 +1792,7 @@
         <li><i style="background:#bb86fc"></i><div><b>Rival nations have personalities.</b> Warlike ones charge more for peace and start exam wars first; expansionists grab two free provinces a week; merchants sell cheap peace and pay you +5% gold while it lasts; peaceful ones grow slowly and their land is cheaper to take.</div></li>
         <li><i style="background:#f2c94c"></i><div><b>Seasons.</b> New Year (+25% gold), winter and summer exam seasons (double decree rewards), spring (cheaper land), harvest (+20% points) — and your own exam week gives +20% gold.</div></li>
         <li><i style="background:#f2c94c"></i><div><b>Achievements</b> (crown → Trophies): 27 milestones, each worth 50 gold, plus a record of every exam campaign.</div></li>
+        ${hook("help").join("")}
         <li><i style="background:#e0565b"></i><div><b>Spies.</b> With a spy network (from a listening subject or skill), provinces raiders would hit if the week ended now get a pulsing red ring, and Border watch names them.</div></li>
         <li><i style="background:#888"></i><div><b>Chronicle</b> (scroll button) lists everything that happened, and <b>Replay your history</b> plays back your borders over time.</div></li>
       </ul>
@@ -1781,7 +1800,7 @@
       <div class="m-actions"><button class="btn go" data-x>Got it</button></div>`, e => { if (e.target.closest("[data-x]")) closeModal(); });
   }
   function showLog() {
-    const icon = { tech: "#56b4e9", war: "#e0565b", peace: "#6fcf97", rival: "#bb86fc", raid: "#eb8c6a", good: "#6fcf97", claim: st.color, build: "#56b4e9", era: "#f2c94c" };
+    const icon = { note: "#c9a37a", ruler: "#e2b43c", battle: "#e0565b", tech: "#56b4e9", war: "#e0565b", peace: "#6fcf97", rival: "#bb86fc", raid: "#eb8c6a", good: "#6fcf97", claim: st.color, build: "#56b4e9", era: "#f2c94c" };
     modal(`<h2>Chronicle</h2><button class="btn go replay-btn" data-replay><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Replay your history</button><div class="chron">${st.log.length ? st.log.map(l => `<div class="c-row"><i style="background:${icon[l.k] || "#888"}"></i><span>${esc(l.t)}</span><small>${shortDate(l.d)}</small></div>`).join("") : `<p class="tip">Nothing has happened yet. Study, then claim your first province.</p>`}</div>
       <div class="m-actions"><button class="btn" data-x>Close</button></div>`, e => { if (e.target.closest("[data-replay]")) startReplay(); else if (e.target.closest("[data-x]")) closeModal(); });
   }
@@ -1963,7 +1982,7 @@
   // ---------- hooks for friends & alliances (social.js) ----------
   function publicInfo() {
     if (!st) return null;
-    return { name: st.name, color: st.color, provinces: ownedList().length, era: ERAS[eraIdx()].name, rank: rankOf(ownedList().length), streak: st.decrees ? streak() : 0 };
+    return Object.assign({ name: st.name, color: st.color, provinces: ownedList().length, era: ERAS[eraIdx()].name, rank: rankOf(ownedList().length), streak: st.decrees ? streak() : 0 }, ...hook("publicInfo"));
   }
   function grant(gold, text) { if (!st) return false; st.gold += gold; logEvent(text, "good"); save(); if (isOpen()) refresh(); return true; }
   function spend(gold) { if (!st || st.gold < gold) return false; st.gold -= gold; save(); if (isOpen()) refresh(); return true; }
@@ -1971,5 +1990,15 @@
     if (!st || (st.aid || {})[week]) return false;
     (st.aid = st.aid || {})[week] = from; logEvent(`${from} sent reinforcements — this week's raids take 2 provinces fewer`, "peace"); save(); return true;
   }
-  window.Empire = { open, close, applyRemote, summary, publicInfo, grant, spend, receiveAid, gold: () => st ? st.gold : 0, ROLES, guessKind, KINDS, toggle: () => (isOpen() ? close() : open()), _debug: { map: () => map, view, state: () => st } };
+  // everything a plugin needs (see empire-*.js)
+  const core = {
+    get st() { return st; }, get map() { return map; }, get sel() { return sel; }, view, W, H, ERAS, KINDS, PERS, TERRAIN, ST,
+    use(pl) { plugins.push(pl); if (st && ready) refresh(); },
+    save, refresh, redraw, logEvent, modal, closeModal, select, centerOn, isOpen, ensureMap, renderBase: () => { baseDirty = true; redraw(); },
+    ownedList, kindOf, SUBJ, UNITS, eraIdx, viewEra, rankOf, hasKind, atPeace, persona, warWith, isClaimable, claimCost, seizeBorder,
+    streak: () => (st && st.decrees ? streak() : 0), totals, daySecs, weekSecs, provPop, rivalColors, tech, wonderDone,
+    realmTabs, tabClick, showRealm, esc, shortDate, todayK, weekOf, addDays, fmtH, fmtPop, mulberry32, COIN, clamp, hex, mix,
+    canvas: cv, ctx,
+  };
+  window.Empire = { core, open, close, applyRemote, summary, publicInfo, grant, spend, receiveAid, gold: () => st ? st.gold : 0, ROLES, guessKind, KINDS, toggle: () => (isOpen() ? close() : open()), _debug: { map: () => map, view, state: () => st } };
 })();
