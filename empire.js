@@ -529,6 +529,7 @@
   function logEvent(text, kind) {
     st.log.unshift({ d: todayK(), t: text, k: kind || "" });
     st.log.length = Math.min(st.log.length, 80);
+    hook("onLog", text, kind || "");
   }
 
   // turn new study time into gold and subject points
@@ -1151,7 +1152,7 @@
     return o === 0 ? hex(st.color) : o > 0 ? hex(rivalColors(E)[(o - 1) % 6]) : hex(E.neutral);
   }
   function renderBase(ownerOverride) {
-    const E = ERAS[viewEra()];
+    const E = Object.assign({}, ERAS[viewEra()], ...hook("palette", viewEra()));
     const { val, thr, prov, flags, P } = map;
     const img = bctx.createImageData(W, H), d = img.data;
     const deep = hex(E.water), shallow = hex(E.shallow), ink = hex(E.ink), neutral = hex(E.neutral);
@@ -1293,7 +1294,7 @@
     const dpr = window.devicePixelRatio || 1;
     const cw = cv.clientWidth, ch = cv.clientHeight;
     if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
-    const E = ERAS[viewEra()];
+    const E = Object.assign({}, ERAS[viewEra()], ...hook("palette", viewEra()));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = E.water; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.tx, dpr * view.ty);
