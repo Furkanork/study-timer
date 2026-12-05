@@ -10,7 +10,7 @@ android {
         targetSdk 34
         // bump these only when the app shell itself changes (name, icon); the content updates from the website
         versionCode 1
-        versionName '1.0'  // first public build
+        versionName '1.0'
     }
 
     signingConfigs {
