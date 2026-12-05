@@ -1116,6 +1116,10 @@
     return E.rivals.filter(far).concat(EXTRA.filter(far), E.rivals).slice(0, 6);
   }
   function nationColor(o, E) {
+    if (o > 0 && st.allyRealm && st.allyRealm.r === o && /^#[0-9a-f]{6}$/i.test(st.allyRealm.color || "")) {
+      const c = hex(st.allyRealm.color), me = hex(st.color);
+      return Math.hypot(c[0] - me[0], c[1] - me[1], c[2] - me[2]) < 90 ? hex("#2bb3b1") : c;   // keep the ally distinguishable from you
+    }
     if (o > 0 && isVassal(o)) return mix(hex(rivalColors(E)[(o - 1) % 6]), hex(st.color), .35);
     return o === 0 ? hex(st.color) : o > 0 ? hex(rivalColors(E)[(o - 1) % 6]) : hex(E.neutral);
   }
@@ -1317,7 +1321,7 @@
       ctx.lineWidth = 3; ctx.strokeStyle = E.halo; ctx.fillStyle = E.ink; ctx.globalAlpha = +o === 0 ? .95 : .72;
       ctx.strokeText(label.toUpperCase(), x, y); ctx.fillText(label.toUpperCase(), x, y);
       ctx.globalAlpha = 1;
-      const tag = +o > 0 ? (isVassal(+o) ? ["YOUR VASSAL", "#e2b43c"] : warWith(+o) ? ["AT WAR", "#e0565b"] : atPeace(+o) ? ["AT PEACE", "#3f9d6a"] : null) : null;
+      const tag = +o > 0 ? (st.allyRealm && st.allyRealm.r === +o ? ["YOUR ALLY", "#6fcf97"] : isVassal(+o) ? ["YOUR VASSAL", "#e2b43c"] : warWith(+o) ? ["AT WAR", "#e0565b"] : atPeace(+o) ? ["AT PEACE", "#3f9d6a"] : null) : null;
       if (tag) {
         const ts = clamp(Math.min(sz, 46) * .38, 9, 14);
         ctx.font = `800 ${ts}px Inter, sans-serif`;

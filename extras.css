@@ -163,3 +163,8 @@
 .fr-h { text-align: right; } .fr-h b { font-size: 18px; display: block; }
 .fr-h span { display: flex; flex-direction: column; align-items: flex-end; }
 .fr-h .linkish, .help .linkish { background: none; border: 0; color: var(--faint); text-decoration: underline; cursor: pointer; font-size: 11.5px; padding: 1px 0; }
+.fr-crest { display: inline-flex; }
+.fr-ally.duel { border-color: rgba(224,86,91,.45); background: rgba(224,86,91,.07); }
+.board-tabs { margin-top: 14px; }
+.board-tabs .help { margin: 0 0 0 6px; }
+.fr-ally .war-bar.thin { margin: 4px 0; }
