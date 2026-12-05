@@ -29,13 +29,15 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
+          # library servers sometimes answer "too many requests": try up to 3 times
+          build() { for i in 1 2 3; do gradle -p android "$1" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log && return 0; echo "attempt $i failed, retrying"; sleep $((i * 30)); done; return 1; }
           if [ -z "$KEYSTORE_PASSWORD" ]; then
             # no signing password yet: still check that the app builds, but don't publish anything
-            gradle -p android assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+            build assembleDebug
             echo "::error::Build works, but add the KEYSTORE_PASSWORD secret (Settings → Secrets and variables → Actions) to publish the APK"
             exit 1
           fi
-          gradle -p android assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          build assembleRelease
           cp android/app/build/outputs/apk/release/app-release.apk study-timer.apk
 
       - name: Publish as the latest release
