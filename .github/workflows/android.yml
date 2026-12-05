@@ -26,9 +26,19 @@ jobs:
 
       - name: Build APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PW_SECRET: ${{ secrets.KEYSTORE_PASSWORD }}
+          PW_VAR: ${{ vars.KEYSTORE_PASSWORD }}
+          PW_ALT: ${{ secrets.FURKAN }}
         run: |
           set -o pipefail
+          # accept the password as a secret (preferred), as a variable, or under the name FURKAN
+          if [ -n "$PW_SECRET" ]; then KEYSTORE_PASSWORD="$PW_SECRET"; src="secret KEYSTORE_PASSWORD"
+          elif [ -n "$PW_VAR" ]; then KEYSTORE_PASSWORD="$PW_VAR"; src="variable KEYSTORE_PASSWORD"
+          elif [ -n "$PW_ALT" ]; then KEYSTORE_PASSWORD="$PW_ALT"; src="secret FURKAN"
+          else KEYSTORE_PASSWORD=""; src="none"; fi
+          KEYSTORE_PASSWORD="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          export KEYSTORE_PASSWORD
+          echo "signing password found in: $src (length ${#KEYSTORE_PASSWORD})" | tee /tmp/pwinfo.txt
           # library servers sometimes answer "too many requests": try up to 3 times
           build() { for i in 1 2 3; do gradle -p android "$1" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log && return 0; echo "attempt $i failed, retrying"; sleep $((i * 30)); done; return 1; }
           if [ -z "$KEYSTORE_PASSWORD" ]; then
@@ -60,4 +70,5 @@ jobs:
           git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
           git checkout -q --orphan ci-log && git rm -rfq --cached . && git clean -fdqx
           cp /tmp/build-tail.log build.log && echo "${{ job.status }} run ${{ github.run_number }}" > status.txt
+          cat /tmp/pwinfo.txt >> status.txt 2>/dev/null || true
           git add build.log status.txt && git commit -qm "build log ${{ github.run_number }}" && git push -qf origin ci-log
