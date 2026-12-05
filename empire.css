@@ -254,3 +254,7 @@ body.empire-open { cursor: auto !important; }
 .mast-bar { grid-column: 2; height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
 .mast-bar span { display: block; height: 100%; }
 .s-b.mw { color: #f2c94c; }
+.rec { display: flex; gap: 5px; }
+.s-act.attack { border-color: rgba(224,86,91,.5); }
+.s-act.attack em { color: #e0565b; font-size: 18px; }
+.eras .chip small { opacity: .7; font-size: 11px; }

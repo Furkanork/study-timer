@@ -550,6 +550,7 @@
     const took = [];
     st.rivals.forEach((R, i) => {
       const r = i + 1, opts = [];
+      if (isVassal(r)) return;     // vassals stop expanding
       for (let p = 0; p < map.N; p++) if (st.owner[p] === r) for (const n of map.P[p].nb) if (st.owner[n] === -1 && !opts.includes(n)) opts.push(n);
       if (!opts.length) return;
       const kind = persona(r);
@@ -732,7 +733,8 @@
   // ---------- diplomacy: French (trade) points buy peace treaties ----------
   const TREATY_WEEKS = 4;
   const treatyWeeks = () => (tech("telegraph") ? 6 : TREATY_WEEKS) + Math.min(3, countKind("write")) + (wonderDone("write") ? 2 : 0);
-  const atPeace = (r, day) => !!(st.treaties && st.treaties[r] && st.treaties[r] > (day || todayK()));
+  const isVassal = r => !!(st && st.vassals && st.vassals[r]);
+  const atPeace = (r, day) => isVassal(r) || !!(st.treaties && st.treaties[r] && st.treaties[r] > (day || todayK()));
   const activeTreaties = () => Object.keys(st.treaties || {}).filter(r => atPeace(+r)).length;
   const treatyCost = r => Math.round((150 + 50 * activeTreaties()) * (1 - Math.min(.45, countKind("write") * .15)) * ({ warlike: 1.5, merchant: .6 }[r ? persona(r) : ""] || 1));
   function tradeSubject() {
@@ -986,7 +988,7 @@
     let best = 0, bs = -1;
     st.rivals.forEach((R, i) => {
       const r = i + 1;
-      if (busy.has(r)) return;
+      if (busy.has(r) || isVassal(r)) return;
       let border = 0, size = 0;
       for (let p = 0; p < map.N; p++) if (st.owner[p] === r) { size++; if (map.P[p].nb.some(n => st.owner[n] === 0)) border++; }
       if (!size) return;
@@ -1114,6 +1116,7 @@
     return E.rivals.filter(far).concat(EXTRA.filter(far), E.rivals).slice(0, 6);
   }
   function nationColor(o, E) {
+    if (o > 0 && isVassal(o)) return mix(hex(rivalColors(E)[(o - 1) % 6]), hex(st.color), .35);
     return o === 0 ? hex(st.color) : o > 0 ? hex(rivalColors(E)[(o - 1) % 6]) : hex(E.neutral);
   }
   function renderBase(ownerOverride) {
@@ -1314,7 +1317,7 @@
       ctx.lineWidth = 3; ctx.strokeStyle = E.halo; ctx.fillStyle = E.ink; ctx.globalAlpha = +o === 0 ? .95 : .72;
       ctx.strokeText(label.toUpperCase(), x, y); ctx.fillText(label.toUpperCase(), x, y);
       ctx.globalAlpha = 1;
-      const tag = +o > 0 ? (warWith(+o) ? ["AT WAR", "#e0565b"] : atPeace(+o) ? ["AT PEACE", "#3f9d6a"] : null) : null;
+      const tag = +o > 0 ? (isVassal(+o) ? ["YOUR VASSAL", "#e2b43c"] : warWith(+o) ? ["AT WAR", "#e0565b"] : atPeace(+o) ? ["AT PEACE", "#3f9d6a"] : null) : null;
       if (tag) {
         const ts = clamp(Math.min(sz, 46) * .38, 9, 14);
         ctx.font = `800 ${ts}px Inter, sans-serif`;
@@ -1551,6 +1554,8 @@
       }).join("");
       if (!opts.length && !blds.length) body += `<p class="s-note">Add subjects to unlock buildings.</p>`;
       body += `<p class="s-note">Population ${fmtPop(provPop(p))}${p === st.capital ? " · Capital — can never be lost" : hasKind(p, "law") ? " · Courthouse: 50% chance to repel raiders" : ""}</p>`;
+    } else if (o > 0 && isVassal(o)) {
+      body += `<p class="s-note">${esc(st.rivals[o - 1].name)} is your vassal — they pay you tribute every week and won't raid you.</p>`;
     } else if (o > 0 && atPeace(o)) {
       body += `<p class="s-note">At peace with ${esc(st.rivals[o - 1].name)} until ${shortDate(st.treaties[o])} — you can't conquer their land until then.</p>`;
     } else if (isClaimable(p)) {
@@ -1707,7 +1712,7 @@
       let size = 0; for (let p = 0; p < map.N; p++) if (st.owner[p] === r) size++;
       if (!size) return `<div class="dip"><i style="background:${cols[i]}"></i><span>${esc(R.name)}<small>fallen</small></span></div>`;
       const war = warWith(r), peace = atPeace(r), border = bordersYou(r), c = treatyCost(r), P = PERS[persona(r)];
-      const status = war ? `<em class="bad">At war</em>` : peace ? `<em class="good">Peace until ${shortDate(st.treaties[r])}</em>`
+      const status = isVassal(r) ? `<em class="good">Your vassal</em>` : war ? `<em class="bad">At war</em>` : peace ? `<em class="good">Peace until ${shortDate(st.treaties[r])}</em>`
         : `<button class="btn" data-treaty="${r}" ${sid && have >= c ? "" : "disabled"}>Sign peace · ${c} ${esc(sname || "French")}</button>`;
       return `<div class="dip"><i style="background:${cols[i]}"></i><span>${esc(R.name)} <em class="pers" title="${esc(P.desc)}">${P.label}</em><small>${size} provinces${border ? " · borders you" : ""} · ${esc(P.desc)}</small></span>${status}</div>`;
     }).join("");
@@ -1992,7 +1997,7 @@
   }
   // everything a plugin needs (see empire-*.js)
   const core = {
-    get st() { return st; }, get map() { return map; }, get sel() { return sel; }, view, W, H, ERAS, KINDS, PERS, TERRAIN, ST,
+    get st() { return st; }, get map() { return map; }, get sel() { return sel; }, isVassal, view, W, H, ERAS, KINDS, PERS, TERRAIN, ST,
     use(pl) { plugins.push(pl); if (st && ready) refresh(); },
     save, refresh, redraw, logEvent, modal, closeModal, select, centerOn, isOpen, ensureMap, renderBase: () => { baseDirty = true; redraw(); },
     ownedList, kindOf, SUBJ, UNITS, eraIdx, viewEra, rankOf, hasKind, atPeace, persona, warWith, isClaimable, claimCost, seizeBorder,
