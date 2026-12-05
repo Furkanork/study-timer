@@ -140,6 +140,7 @@
     hills:     { label: "Hills", cost: 1.25, pop: 7, tint: [120, 100, 70], a: .12 },
     mountains: { label: "Mountains", cost: 1.6, pop: 4, tint: [150, 145, 140], a: .3 },
     desert:    { label: "Dry steppe", cost: .9, pop: 4, tint: [214, 186, 120], a: .28 },
+    tundra:    { label: "Tundra", cost: 1.1, pop: 4, tint: [226, 232, 238], a: .5 },
   };
   const RANKS = [[70, "Great Empire"], [30, "Empire"], [12, "Kingdom"], [5, "Principality"], [1, "Chiefdom"]];
   const rankOf = n => (RANKS.find(r => n >= r[0]) || RANKS[4])[1];
@@ -177,12 +178,21 @@
   }
 
   // ---------- map generation (deterministic from seed) ----------
-  function generate(seed) {
+  // map types change the shape of the land and its terrain
+  const MAP_TYPES = {
+    continent:   { label: "Continent", desc: "one big landmass", land: .44, blobs: 3, r: [.3, .14], spread: [.28, .44] },
+    archipelago: { label: "Archipelago", desc: "many islands linked by sea routes", land: .36, blobs: 7, r: [.13, .08], spread: [.12, .76] },
+    highlands:   { label: "Highlands", desc: "mountains and hills everywhere", land: .46, blobs: 3, r: [.3, .14], spread: [.28, .44], mount: .2, hills: .45 },
+    desert:      { label: "Desert lands", desc: "wide dry steppes, few forests", land: .44, blobs: 3, r: [.3, .14], spread: [.28, .44], desert: .5 },
+    frozen:      { label: "Frozen north", desc: "tundra in the north, forests in the south", land: .44, blobs: 3, r: [.3, .14], spread: [.28, .44], frozen: true },
+  };
+  function generate(seed, type) {
+    const MT = MAP_TYPES[type] || MAP_TYPES.continent;
     const rand = mulberry32(seed);
     const nEl = makeNoise(rand), nMo = makeNoise(rand), nWx = makeNoise(rand), nWy = makeNoise(rand);
     const val = new Float32Array(W * H);
     const blobs = [];
-    for (let i = 0; i < 3; i++) blobs.push({ x: (.28 + rand() * .44) * W, y: (.3 + rand() * .4) * H, r: (.3 + rand() * .14) * H });
+    for (let i = 0; i < MT.blobs; i++) blobs.push({ x: (MT.spread[0] + rand() * MT.spread[1]) * W, y: (.3 + rand() * .4) * H, r: (MT.r[0] + rand() * MT.r[1]) * H });
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let f = 0;
       for (const b of blobs) { const dx = x - b.x, dy = y - b.y; f = Math.max(f, 1 - Math.sqrt(dx * dx + dy * dy) / b.r); }
@@ -192,7 +202,7 @@
     const sample = [];
     for (let i = 0; i < val.length; i += 13) sample.push(val[i]);
     sample.sort((a, b) => a - b);
-    const thr = sample[Math.floor(sample.length * .56)];
+    const thr = sample[Math.floor(sample.length * (1 - MT.land))];
 
     // seeds on a jittered grid
     const gx = Math.ceil(W / CELL), gy = Math.ceil(H / CELL);
@@ -273,8 +283,9 @@
     const byMo = P.map((o, i) => i).sort((a, b) => mo[b] - mo[a]);
     byMo.forEach((p, r) => { P[p].moRank = r / N; });
     P.forEach(o => {
-      o.t = o.elRank < .09 ? "mountains" : o.elRank < .22 ? "hills"
-        : o.moRank < .3 ? "forest" : (o.moRank > .82 && o.cy > H * .45) ? "desert" : "plains";
+      o.t = o.elRank < (MT.mount || .09) ? "mountains" : o.elRank < (MT.hills || .22) ? "hills"
+        : o.moRank < (MT.desert ? .15 : .3) ? "forest" : (o.moRank > (MT.desert ? 1 - MT.desert : .82) && (MT.desert || o.cy > H * .45)) ? "desert" : "plains";
+      if (MT.frozen && o.t !== "mountains" && o.cy < H * .55) o.t = "tundra";
     });
 
     // connect islands to the main land by sea routes
@@ -328,17 +339,31 @@
       }
       if (pts.length > 18 && val[y * W + x] <= thr) rivers.push(pts);
     }
-    return { seed, val, thr, prov, flags, P, N, seaLinks, rivers, nameGen: names };
+    return { seed, type: type || "continent", val, thr, prov, flags, P, N, seaLinks, rivers, nameGen: names };
   }
 
   // nations: player start + rival nations, used once when the empire is founded
-  function foundNations(map, seed) {
+  // a handful of good, well-spread starting spots for the player to choose from
+  function startCandidates(map, seed) {
+    const { P, N } = map, rand = mulberry32(seed ^ 0x51a7);
+    const ok = P.map((o, i) => i).filter(i => P[i].main && P[i].t !== "mountains" && P[i].nb.length >= 4);
+    const out = []; if (!ok.length) return [0];
+    out.push(ok[Math.floor(rand() * ok.length)]);
+    while (out.length < Math.min(6, ok.length)) {
+      let best = -1, bd = -1;
+      for (const i of ok) { if (out.includes(i)) continue; const d = Math.min(...out.map(j => (P[i].cx - P[j].cx) ** 2 + (P[i].cy - P[j].cy) ** 2)); if (d > bd) { bd = d; best = i; } }
+      out.push(best);
+    }
+    return out;
+  }
+  function foundNations(map, seed, pick) {
     const rand = mulberry32(seed ^ 0x9e3779b9);
     const { P, N } = map;
     const owner = new Array(N).fill(-1);
     const cands = P.map((o, i) => i).filter(i => P[i].main && P[i].t !== "mountains" && P[i].nb.length >= 4)
       .sort((a, b) => ((P[a].cx - W / 2) ** 2 + (P[a].cy - H / 2) ** 2) - ((P[b].cx - W / 2) ** 2 + (P[b].cy - H / 2) ** 2));
-    const capital = cands.length ? cands[Math.floor(rand() * Math.min(10, cands.length))] : 0;
+    let capital = cands.length ? cands[Math.floor(rand() * Math.min(10, cands.length))] : 0;
+    if (pick != null) capital = pick;
     // graph distance from the capital
     const dist = new Array(N).fill(1e9); dist[capital] = 0;
     const q = [capital];
@@ -399,6 +424,7 @@
     if (st.hist.length > 400) st.hist = st.hist.filter((x, i) => i % 2 === 0 || i > st.hist.length - 100);
   }
   function save() {
+    if (picking) return;
     if (st.owner) snapshot();
     st.updated = Date.now();
     const json = JSON.stringify(st);
@@ -426,7 +452,7 @@
   }
   let waitingForAccount = false;
   let map = null;
-  function ensureMap() { if (st && (!map || map.seed !== st.seed)) map = generate(st.seed); return map; }
+  function ensureMap() { if (st && (!map || map.seed !== st.seed || map.type !== (st.mapType || "continent"))) map = generate(st.seed, st.mapType); return map; }
 
   const ownedList = () => st.owner.map((o, i) => o === 0 ? i : -1).filter(i => i >= 0);
   function countKind(kind) {
@@ -436,7 +462,7 @@
   }
   const merchantPeace = () => st && st.rivals ? st.rivals.filter((R, i) => persona(i + 1) === "merchant" && atPeace(i + 1)).length * .05 : 0;
   const seasonVal = k => { const s = st ? season() : null; return s && s[k] || 0; };
-  const goldMult = () => 1 + hookSum("goldBonus") + seasonVal("gold") + merchantPeace() + Math.min(.5, countKind("trade") * (tech("guilds") ? .07 : .05)) + (st && st.decrees ? streakBonus() : 0)
+  const goldMult = () => 1 + hookSum("goldBonus") + Math.min(.5, ((st && st.legacy) || 0) * .1) + seasonVal("gold") + merchantPeace() + Math.min(.5, countKind("trade") * (tech("guilds") ? .07 : .05)) + (st && st.decrees ? streakBonus() : 0)
     + (tech("banking") ? .1 : 0) + (tech("internet") ? .15 : 0) + (wonderDone("trade") ? .15 : 0)
     + Math.min(.6, countKind("math") * .06) + (wonderDone("math") ? .2 : 0);
   const ptsMult = () => 1 + hookSum("ptsBonus") + seasonVal("pts") + (tech("printing") ? .1 : 0) + (wonderDone("learn") ? .1 : 0) + Math.min(.3, countKind("learn") * .03);
@@ -1039,7 +1065,7 @@
   }
 
   function sync(silent) {
-    if (!st) return;
+    if (!st || picking) return;
     if (ST.syncReady && !ST.syncReady()) return;   // don't touch a possibly stale copy until the account has loaded
     const before = JSON.stringify(st);
     credit(silent);
@@ -1049,6 +1075,7 @@
     if (map) hook("onSync", silent);
     if (st.founded < weekOf(todayK())) { ensureMap(); updateEvents(); }
     if (map) checkAchievements(silent && !st.ach);
+    if (map && isOpen() && !silent) offerNewGame(false);
     if (JSON.stringify(st) !== before) save();
     renderStrip();
     checkEra();
@@ -1397,6 +1424,20 @@
         ctx.restore();
       });
     }
+    if (picking) {
+      const t = performance.now() / 1000;
+      for (const p of picking.cands) {
+        const [x, y] = S(map.P[p].ax, map.P[p].ay), r = 14 + 4 * Math.sin(t * 3);
+        ctx.beginPath(); ctx.arc(x, y, r + 10, 0, Math.PI * 2); ctx.fillStyle = "rgba(242,201,76,.18)"; ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = "rgba(242,201,76,.85)"; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = "#fff8dc"; ctx.stroke();
+        ctx.font = "700 11px Inter, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.fillStyle = "#fff";
+        const label = `${map.P[p].name} · ${TERRAIN[map.P[p].t].label}${map.P[p].coastal ? " · coast" : ""}`;
+        ctx.strokeText(label, x, y + r + 16); ctx.fillText(label, x, y + r + 16);
+      }
+      rafId = requestAnimationFrame(draw);
+      return;
+    }
     hook("drawTop", ctx, S, cw, ch);
     if (sel >= 0 || spied.length || hook("animating").length) rafId = requestAnimationFrame(draw);
   }
@@ -1493,6 +1534,12 @@
 
   function tapAt(mx, my) {
     if (replay) return;
+    if (picking) {
+      let best = -1, bd = 1e9;
+      for (const p of picking.cands) { const d = (map.P[p].ax - mx) ** 2 + (map.P[p].ay - my) ** 2; if (d < bd) { bd = d; best = p; } }
+      if (best >= 0 && Math.sqrt(bd) * view.s < 60) finishPick(best);
+      return;
+    }
     const x = Math.floor(mx), y = Math.floor(my);
     const p = x >= 0 && y >= 0 && x < W && y < H ? map.prov[y * W + x] : -1;
     select(p === sel ? -1 : p);
@@ -1820,11 +1867,14 @@
       <div class="f-row">Colour<div class="swatches" id="setColor">${PLAYER_COLORS.map(c => `<button class="sw${c === st.color ? " on" : ""}" data-c="${c}" style="background:${c}"></button>`).join("")}</div></div>
       <div class="f-row">Map style (eras you've reached)<div class="eras">${ERAS.map((e, i) => `<button class="chip${i === viewEra() ? " on" : ""}" data-era="${i}" ${i > unlocked ? "disabled" : ""}>${e.name}${i > unlocked ? " · " + e.hours + "h" : ""}</button>`).join("")}</div></div>
       ${ownedList().length <= 3 && !Object.keys(st.bld).length ? `<div class="f-row">Don't like this continent?<button class="btn" data-reroll>New map</button></div>` : ""}
+      ${continentWon() ? `<div class="f-row">You rule this continent<button class="btn go" data-newgame>Found a new realm (New Game+)</button></div>` : ""}
+      ${st.legacy ? `<p class="tip">Legacy ${st.legacy}: +${Math.min(50, st.legacy * 10)}% gold from ${st.legacy} conquered continent${st.legacy > 1 ? "s" : ""}.</p>` : ""}
       <div class="m-actions"><button class="btn go" data-x>Done</button></div>`, e => {
       const c = e.target.closest("[data-c]"), er = e.target.closest("[data-era]");
       if (c) { st.color = c.dataset.c; save(); document.querySelectorAll("#setColor .sw").forEach(b => b.classList.toggle("on", b === c)); refresh(); }
       else if (er && !er.disabled) { const i = +er.dataset.era; st.viewEra = i === unlocked ? null : i; save(); document.querySelectorAll("[data-era]").forEach(b => b.classList.toggle("on", b === er)); refresh(); }
       else if (e.target.closest("[data-reroll]")) { reroll(); }
+      else if (e.target.closest("[data-newgame]")) { closeModal(); offerNewGame(true); }
       else if (e.target.closest("[data-x]")) closeModal();
     });
     $("setName").addEventListener("change", () => { const v = $("setName").value.trim(); if (v) { st.name = v; save(); refresh(); } });
@@ -1870,35 +1920,102 @@
       ${window.FIREBASE_CONFIG && ST.syncState && ST.syncState() === "local" ? `<p class="tip"><b>Tip:</b> sign in first (Progress panel, bottom) so the same empire is on all your devices.</p>` : ""}
       <label class="f-row">Name<input type="text" id="fName" maxlength="20" value="${esc(suggest)}"></label>
       <div class="f-row">Colour<div class="swatches" id="fColor">${PLAYER_COLORS.map((c, i) => `<button class="sw${i ? "" : " on"}" data-c="${c}" style="background:${c}"></button>`).join("")}</div></div>
+      <div class="f-row">World<div class="eras" id="fType">${Object.entries(MAP_TYPES).map(([k, t], i) => `<button class="chip${i ? "" : " on"}" data-type="${k}" title="${t.desc}">${t.label}</button>`).join("")}</div></div>
       <div class="m-actions"><button class="btn" data-cancel>Not now</button><button class="btn go" data-found>Found empire</button></div>`, e => {
-      const c = e.target.closest("[data-c]");
+      const c = e.target.closest("[data-c]"), ty = e.target.closest("[data-type]");
       if (c) { document.querySelectorAll("#fColor .sw").forEach(b => b.classList.toggle("on", b === c)); return; }
+      if (ty) { document.querySelectorAll("#fType .chip").forEach(b => b.classList.toggle("on", b === ty)); return; }
       if (e.target.closest("[data-cancel]")) { closeModal(); close(); return; }
       if (e.target.closest("[data-found]")) {
         const name = $("fName").value.trim() || suggest;
         const color = (document.querySelector("#fColor .sw.on") || {}).dataset?.c || PLAYER_COLORS[0];
+        const type = (document.querySelector("#fType .chip.on") || {}).dataset?.type || "continent";
         closeModal();
-        found(seed, name, color);
+        found(seed, name, color, type);
       }
     });
   }
-  function found(seed, name, color) {
+  // ---------- choosing where to start ----------
+  let picking = null;     // { seed, type, cands, done(pick) }
+  function pickStart(seed, type, done) {
     $("empLoading").hidden = false;
     setTimeout(() => {
-      const m = generate(seed); map = m;
-      const n = foundNations(m, seed);
+      map = generate(seed, type);
+      const cands = startCandidates(map, seed);
+      // a temporary, unsaved state just for drawing the empty map
+      const prev = st;
+      st = { v: 1, seed, mapType: type, name: "", color: (prev && prev.color) || PLAYER_COLORS[0], capital: cands[0], owner: new Array(map.N).fill(-1), rivals: [], bld: {}, gold: 0, pts: {}, credited: {}, log: [], reports: [] };
+      picking = { seed, type, cands, done, prev };
+      $("empLoading").hidden = true;
+      ready = true; baseDirty = true; sel = -1; selMask = null;
+      view.fit = Math.min(cv.clientWidth / W, cv.clientHeight / H); view.s = view.fit; clampView();
+      root.classList.add("picking");
+      let b = $("empPick");
+      if (!b) { b = document.createElement("div"); b.id = "empPick"; b.className = "emp-pick"; root.appendChild(b); }
+      b.innerHTML = `<b>Choose where to start</b><span>Tap one of the glowing spots to place your capital.</span>`;
+      b.hidden = false;
+      redraw();
+    }, 30);
+  }
+  function finishPick(pick) {
+    const P = picking; picking = null;
+    root.classList.remove("picking"); $("empPick").hidden = true;
+    st = P.prev || null;
+    P.done(pick);
+  }
+  function found(seed, name, color, type) {
+    pickStart(seed, type || "continent", pick => {
+      const n = foundNations(map, seed, pick);
       const today = todayK();
-      st = { v: 1, seed, name, color, capital: n.capital, owner: n.owner, rivals: n.rivals, bld: {}, gold: 0, pts: {}, credited: {},
+      st = { v: 1, seed, mapType: type || "continent", name, color, capital: n.capital, owner: n.owner, rivals: n.rivals, bld: {}, gold: 0, pts: {}, credited: {},
         founded: today, raidWeek: weekOf(today), eraSeen: 0, viewEra: null, log: [], reports: [], pendingEra: null };
       credit(true);
       st.eraSeen = eraIdx();
       logEvent(`${name} was founded`, "era");
       save();
-      $("empLoading").hidden = true;
       start();
       sync(true);
       setTimeout(showHelp, 400);
-    }, 30);
+    });
+  }
+
+  // ---------- New Game+: conquer the continent, then found a new realm with a legacy bonus ----------
+  function continentWon() {
+    if (!st || !map || picking) return false;
+    let land = 0, mine = 0;
+    for (let p = 0; p < map.N; p++) { if (!map.P[p].main) continue; land++; if (st.owner[p] === 0) mine++; }
+    const rivalsLeft = st.rivals.some((R, i) => !isVassal(i + 1) && !(st.allyRealm && st.allyRealm.r === i + 1) && st.owner.some(o => o === i + 1));
+    return mine >= land * .85 || (!rivalsLeft && mine >= land * .4);
+  }
+  function offerNewGame(force) {
+    if (!continentWon()) return;
+    if (!force && st.ngOffered) return;
+    st.ngOffered = true; save();
+    modal(`<h2>The continent is yours</h2>
+      <p class="tip">${esc(st.name)} rules the land. You can keep ruling here — or found a new realm on a new continent. You keep your trophies, coat of arms, ruler's dynasty, a quarter of your gold and points, and gain a permanent <b>+10% gold legacy</b> for every continent conquered (now ${(st.legacy || 0) * 10}%).</p>
+      <div class="f-row">New world<div class="eras" id="ngType">${Object.entries(MAP_TYPES).map(([k, t], i) => `<button class="chip${i === 1 ? " on" : ""}" data-type="${k}" title="${t.desc}">${t.label}</button>`).join("")}</div></div>
+      <div class="m-actions"><button class="btn" data-x>Stay</button><button class="btn go" data-ng>Found a new realm</button></div>`, e => {
+      const ty = e.target.closest("[data-type]");
+      if (ty) { document.querySelectorAll("#ngType .chip").forEach(b => b.classList.toggle("on", b === ty)); return; }
+      if (e.target.closest("[data-ng]")) { const type = (document.querySelector("#ngType .chip.on") || {}).dataset?.type || "archipelago"; closeModal(); newGamePlus(type); }
+      else if (e.target.closest("[data-x]")) closeModal();
+    });
+  }
+  function newGamePlus(type) {
+    const old = st, seed = (Math.random() * 2 ** 31) | 0;
+    pickStart(seed, type, pick => {
+      const n = foundNations(map, seed, pick), today = todayK();
+      const keep = k => old[k];
+      st = { v: 1, seed, mapType: type, name: old.name, color: old.color, capital: n.capital, owner: n.owner, rivals: n.rivals, bld: {},
+        gold: Math.floor(old.gold * .25), pts: Object.fromEntries(Object.entries(old.pts || {}).map(([k, v]) => [k, Math.floor(v * .25)])),
+        credited: old.credited, founded: today, raidWeek: weekOf(today), eraSeen: old.eraSeen, viewEra: null,
+        log: (old.log || []).slice(0, 30), reports: [], pendingEra: null, legacy: (old.legacy || 0) + 1,
+        ach: keep("ach"), trophies: keep("trophies"), crest: keep("crest"), ruler: keep("ruler"), decrees: keep("decrees"), focus: keep("focus"),
+        conquests: keep("conquests"), perfectWeeks: keep("perfectWeeks"), chapter: keep("chapter"), chapters: keep("chapters"), duelsDone: keep("duelsDone"),
+        jointWonders: keep("jointWonders"), monthCrowns: keep("monthCrowns"), realms: (old.realms || []).concat([{ name: old.name, type: old.mapType || "continent", until: today, provinces: old.owner.filter(o => o === 0).length }]) };
+      logEvent(`A new realm is founded on a new ${MAP_TYPES[type].label.toLowerCase()} — legacy ${st.legacy} (+${st.legacy * 10}% gold)`, "era");
+      save(); start(); sync(true);
+    });
   }
   function reroll() {
     const keep = { name: st.name, color: st.color };
@@ -1907,7 +2024,7 @@
     sel = -1; selMask = null; ready = false;
     $("empLoading").hidden = false;
     setTimeout(() => {
-      map = generate(seed);
+      map = generate(seed, st.mapType);
       const n = foundNations(map, seed);
       Object.assign(st, { seed, capital: n.capital, owner: n.owner, rivals: n.rivals, bld: {} });
       save();
@@ -1948,6 +2065,7 @@
     } else { sync(true); clampView(); refresh(); if (st.reports.some(r => !r.seen)) showReports(); }
   }
   function close() {
+    if (picking) { st = picking.prev || null; picking = null; ready = false; map = null; root.classList.remove("picking"); if ($("empPick")) $("empPick").hidden = true; }
     stopReplay();
     root.hidden = true; closeModal(); select(-1);
     document.body.classList.remove("empire-open");
@@ -2007,7 +2125,8 @@
     ownedList, kindOf, SUBJ, UNITS, eraIdx, viewEra, rankOf, hasKind, atPeace, persona, warWith, isClaimable, claimCost, seizeBorder,
     streak: () => (st && st.decrees ? streak() : 0), totals, daySecs, weekSecs, provPop, rivalColors, tech, wonderDone,
     realmTabs, tabClick, showRealm, esc, shortDate, todayK, weekOf, addDays, fmtH, fmtPop, mulberry32, COIN, clamp, hex, mix,
-    canvas: cv, ctx,
+    canvas: cv, ctx, MAP_TYPES, continentWon,
+    get startSpots() { return picking ? picking.cands.slice() : null; }, chooseStart: p => { if (picking && picking.cands.includes(p)) finishPick(p); },
   };
   window.Empire = { core, open, close, applyRemote, summary, publicInfo, grant, spend, receiveAid, gold: () => st ? st.gold : 0, ROLES, guessKind, KINDS, toggle: () => (isOpen() ? close() : open()), _debug: { map: () => map, view, state: () => st } };
 })();

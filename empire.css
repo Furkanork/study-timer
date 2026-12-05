@@ -258,3 +258,11 @@ body.empire-open { cursor: auto !important; }
 .s-act.attack { border-color: rgba(224,86,91,.5); }
 .s-act.attack em { color: #e0565b; font-size: 18px; }
 .eras .chip small { opacity: .7; font-size: 11px; }
+.emp.picking .emp-top, .emp.picking .emp-bottom, .emp.picking .emp-zoom { display: none; }
+.emp-pick { position: absolute; top: calc(env(safe-area-inset-top) + 16px); left: 50%; transform: translateX(-50%); width: min(420px, 92vw); text-align: center;
+  background: rgba(10,10,10,.82); border: 1px solid rgba(242,201,76,.4); border-radius: 16px; padding: 12px 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.emp-pick[hidden] { display: none; }
+.emp-pick b { display: block; font-size: 16px; color: #f2c94c; } .emp-pick span { font-size: 13px; color: #c9c6c8; }
+.emp .pill.court.chap { border-color: rgba(201,163,122,.55); color: #e8d3b8; }
+.chap-story { font-family: "Cormorant Garamond", Georgia, serif; font-size: 18px; line-height: 1.5; color: #e9dfcf; margin: 6px 0 12px; }
+.chap-list .tech.done b { color: #6fcf97; } .chap-list .tech.locked { opacity: .45; }
