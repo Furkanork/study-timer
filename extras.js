@@ -334,7 +334,7 @@
       <li><b>Sign in</b> (bottom of this panel) with Google or email to have the same hours, subjects, notes and empire on every device.</li>
       <li>Without signing in, everything stays on this device; <b>Save / Load backup file</b> moves it by hand.</li>
       <li><b>Import old data</b> brings hours and notes from the old claude.ai link or the Study Timer file on your Desktop — it's merged in, never counted twice.</li>
-      <li>Add the page to your home screen to use it like an app; it keeps working offline.</li>
+      <li>Add the page to your home screen to use it like an app; it keeps working offline. On Android you can also install the real app: <a href="https://github.com/Furkanork/study-timer/releases/latest/download/study-timer.apk" style="color:var(--glow)">download study-timer.apk</a> — it updates itself with the website.</li>
     </ul>
     <h3>Look</h3>
     <ul>

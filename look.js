@@ -101,3 +101,16 @@
 
   window.Look = { openDesk: open, closeDesk: close };
 })();
+
+// "Get the Android app" — shown on Android browsers, hidden inside the installed app
+(() => {
+  const inApp = () => document.referrer.startsWith("android-app://io.github.furkanork.studytimer") || localStorage.getItem("studyTimer.inApp") === "1";
+  if (document.referrer.startsWith("android-app://io.github.furkanork.studytimer")) localStorage.setItem("studyTimer.inApp", "1");
+  if (!/Android/i.test(navigator.userAgent) || inApp()) return;
+  const a = document.createElement("a");
+  a.className = "app-get";
+  a.href = "https://github.com/Furkanork/study-timer/releases/latest/download/study-timer.apk";
+  a.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Get the Android app`;
+  const row = document.querySelector(".theme-row");
+  if (row) row.before(a);
+})();
