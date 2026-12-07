@@ -761,6 +761,17 @@
   const TREATY_WEEKS = 4;
   const treatyWeeks = () => (tech("telegraph") ? 6 : TREATY_WEEKS) + Math.min(3, countKind("write")) + (wonderDone("write") ? 2 : 0);
   const isVassal = r => !!(st && st.vassals && st.vassals[r]);
+  function checkCapitals(silent) {
+    if (!st || !st.rivals) return;
+    st.rivals.forEach((R, i) => {
+      const r = i + 1;
+      if (isVassal(r) || st.owner[R.cap] !== 0 || (st.allyRealm && st.allyRealm.r === r)) return;
+      (st.vassals = st.vassals || {})[r] = { since: todayK() };
+      if (st.treaties) delete st.treaties[r];
+      logEvent(`${map ? map.P[R.cap].name : "Their capital"}, capital of ${R.name}, is yours — ${R.name} swears fealty and becomes your vassal`, "battle");
+      if (!silent) ST.toast(`${R.name} is now your vassal`, "#e2b43c");
+    });
+  }
   const atPeace = (r, day) => isVassal(r) || !!(st.treaties && st.treaties[r] && st.treaties[r] > (day || todayK()));
   const activeTreaties = () => Object.keys(st.treaties || {}).filter(r => atPeace(+r)).length;
   const treatyCost = r => Math.round((150 + 50 * activeTreaties()) * (1 - Math.min(.45, countKind("write") * .15)) * ({ warlike: 1.5, merchant: .6 }[r ? persona(r) : ""] || 1));
@@ -1073,6 +1084,7 @@
     processWeeks();
     if (map || (st.wars && Object.keys(st.wars).length) || ST.activeSubjects().some(([, s]) => s.exam)) { ensureMap(); updateWars(); }
     updateDecrees(silent);
+    if (map) checkCapitals(silent);
     if (map) hook("onSync", silent);
     if (st.founded < weekOf(todayK())) { ensureMap(); updateEvents(); }
     if (map) checkAchievements(silent && !st.ach);
@@ -1614,7 +1626,7 @@
       const c = claimCost(p);
       if (o > 0 && warWith(o)) body += `<p class="s-note war-note">You're at war with ${esc(st.rivals[o - 1].name)} — win the exam campaign to take their land.</p>`;
       body += `<button class="s-act claim" data-claim="${p}" ${st.gold >= c ? "" : "disabled"}>
-        <span>${o > 0 ? "Conquer" : "Claim"} ${esc(P.name)}<small>${o > 0 ? "Rival land costs 50% more" : "Expand your borders"} · ${TERRAIN[P.t].label}${TERRAIN[P.t].cost !== 1 ? " ×" + TERRAIN[P.t].cost : ""}</small></span>
+        <span>${o > 0 ? "Conquer" : "Claim"} ${esc(P.name)}<small>${o > 0 && st.rivals[o - 1].cap === p ? "Their capital — take it and " + esc(st.rivals[o - 1].name) + " becomes your vassal · " : ""}${o > 0 ? "Rival land costs 50% more" : "Expand your borders"} · ${TERRAIN[P.t].label}${TERRAIN[P.t].cost !== 1 ? " ×" + TERRAIN[P.t].cost : ""}</small></span>
         <em>${COIN}${c}${st.gold < c ? ` <u>need ${Math.ceil(c - st.gold)} more min</u>` : ""}</em></button>`;
     } else {
       body += `<p class="s-note">Not on your border yet — expand towards it first.</p>`;
@@ -1636,6 +1648,7 @@
       const was = st.owner[p];
       st.gold -= c; st.owner[p] = 0;
       if (was > 0) st.conquests = (st.conquests || 0) + 1;
+      if (was > 0) checkCapitals(false);
       logEvent(`${was > 0 ? "Conquered" : "Claimed"} ${map.P[p].name}${was > 0 ? " from " + st.rivals[was - 1].name : ""}`, "claim");
       save();
       ST.toast(`${map.P[p].name} is yours`, st.color);
@@ -2120,7 +2133,7 @@
   }
   // everything a plugin needs (see empire-*.js)
   const core = {
-    get st() { return st; }, get map() { return map; }, get sel() { return sel; }, isVassal, view, W, H, ERAS, KINDS, PERS, TERRAIN, ST,
+    get st() { return st; }, get map() { return map; }, get sel() { return sel; }, isVassal, checkCapitals, view, W, H, ERAS, KINDS, PERS, TERRAIN, ST,
     use(pl) { plugins.push(pl); if (st && ready) refresh(); },
     save, refresh, redraw, logEvent, modal, closeModal, select, centerOn, isOpen, ensureMap, renderBase: () => { baseDirty = true; redraw(); },
     ownedList, kindOf, SUBJ, UNITS, eraIdx, viewEra, rankOf, hasKind, atPeace, persona, warWith, isClaimable, claimCost, seizeBorder,
