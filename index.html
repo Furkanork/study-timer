@@ -517,6 +517,7 @@
           <button data-tab="history">History</button>
           <button data-tab="notes">Notes</button>
           <button data-tab="subjects">Subjects</button>
+          <button data-tab="todo">To-do</button>
           <button data-tab="plan">Plan</button>
           <button data-tab="cards">Cards</button>
           <button data-tab="friends">Friends</button>
@@ -606,6 +607,7 @@
       </section>
 
       <section id="tab-year" hidden></section>
+      <section id="tab-todo" hidden></section>
       <section id="tab-plan" hidden></section>
       <section id="tab-cards" hidden></section>
       <section id="tab-friends" hidden></section>
@@ -1496,9 +1498,10 @@
   function renderPanel(soft) {
     store.set("tab", tab);
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-    ["week", "history", "notes", "subjects", "year", "plan", "cards", "friends"].forEach(t => $("tab-" + t).hidden = t !== tab);
+    ["week", "history", "notes", "subjects", "year", "plan", "cards", "friends", "todo"].forEach(t => $("tab-" + t).hidden = t !== tab);
     if (tab === "year") { if (window.Extras) window.Extras.renderYear(); }
     else if (tab === "plan") { if (window.Tools) window.Tools.renderPlan(soft); }
+    else if (tab === "todo") { if (window.Tools) window.Tools.renderTodos(soft); }
     else if (tab === "cards") { if (window.Tools) window.Tools.renderCards(soft); }
     else if (tab === "friends") { if (window.Social) window.Social.render(); }
     else if (tab === "week") renderWeek();

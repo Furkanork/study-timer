@@ -320,6 +320,7 @@
       <li><b>This week</b>: hours per subject against your weekly targets, per skill too. <b>Log time manually</b> adds study you did away from the timer.</li>
       <li><b>History</b> and <b>Notes</b>: past days and the notes you wrote after sessions.</li>
       <li><b>Subjects</b>: add or remove subjects, set a weekly target, an exam date, skills, and the subject's <b>role in your empire</b>.</li>
+      <li><b>To-do</b>: write tasks for any day — today, tomorrow, in 2 days, next week or a date you pick — and tick them off. Tasks due today show under the clock; each finished task pays 10 gold in your empire (up to 5 a day).</li>
       <li><b>Plan</b>: a weekly plan (fill it from your targets in one tap). The timer shows <b>Next up</b>, your empire's daily decrees follow it, and the <b>Exams</b> list tells you if you're on track.</li>
       <li><b>Cards</b>: flashcards that come back just before you'd forget them. Make them yourself or from a session note — write <i>question :: answer</i> and both sides fill in. Review time counts as study time.</li>
       <li><b>Friends</b> (needs sign-in): turn it on with a nickname to get a friend code. Add friends by code to compare this week's hours and empires. Choose a friend as your <b>ally</b> — when they choose you too, you both get +100 gold for every week you both hit all your targets, and you can send each other reinforcements against raids.</li>

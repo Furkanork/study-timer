@@ -33,9 +33,10 @@
   }
   const cards = doc("cards", () => ({ list: [] }));
   const plan = doc("plan", () => ({ days: [[], [], [], [], [], [], []] }));
+  const todos = doc("todos", () => ({ list: [] }));
   window.addEventListener("studytimer:docs", e => {
     const { docs, fromCache } = e.detail;
-    for (const d of [cards, plan]) {
+    for (const d of [cards, plan, todos]) {
       const r = docs[d.name];
       if (r && +r.updated > d.updated) {
         try { d.data = JSON.parse(r.json); d.updated = +r.updated; localStorage.setItem("studyTimer." + d.name, JSON.stringify({ data: d.data, updated: d.updated })); } catch (err) {}
@@ -259,6 +260,82 @@
     renderPlan();
   });
 
+  // ================= to-do list with due dates =================
+  let tdDue = todayK(), tdSubj = "", showDone = false;
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function dueLabel(k) {
+    if (!k) return "Someday";
+    const t = todayK(), diff = Math.round((kd(k) - kd(t)) / 86400000);
+    if (diff < 0) return diff === -1 ? "Yesterday" : `${-diff} days ago`;
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Tomorrow";
+    if (diff < 7) return `${WD[kd(k).getDay()]} · in ${diff} days`;
+    return `${WD[kd(k).getDay()]} ${shortDate(k)}`;
+  }
+  const openTodos = () => todos.data.list.filter(x => !x.done);
+  const dueNow = () => openTodos().filter(x => x.due && x.due <= todayK());
+  function renderTodos() {
+    const sec = $("tab-todo"); if (!sec) return;
+    const t = todayK(), open = openTodos().sort((a, b) => (a.due || "9999") .localeCompare(b.due || "9999") || a.created - b.created);
+    const groups = [];
+    const push = (label, cls, items) => { if (items.length) groups.push({ label, cls, items }); };
+    push("Overdue", "late", open.filter(x => x.due && x.due < t));
+    push("Today", "today", open.filter(x => x.due === t));
+    push("Tomorrow", "", open.filter(x => x.due === addDays(t, 1)));
+    const later = open.filter(x => x.due && x.due > addDays(t, 1));
+    [...new Set(later.map(x => x.due))].forEach(d => push(dueLabel(d), "", later.filter(x => x.due === d)));
+    push("Someday", "", open.filter(x => !x.due));
+    const done = todos.data.list.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 15);
+    const quick = [["Today", 0], ["Tomorrow", 1], ["In 2 days", 2], ["In a week", 7], ["Someday", null]];
+    const row = x => { const s = x.sid ? subj(x.sid) : null;
+      return `<div class="td-row${x.done ? " done" : ""}"><button class="td-check" data-td-done="${esc(x.id)}" title="${x.done ? "Mark as not done" : "Done"}">${x.done ? "✓" : ""}</button>
+        <span class="td-text">${esc(x.t)}<small>${s ? `<i style="background:${s.color}"></i>${esc(s.name)} · ` : ""}${x.done ? "done " + shortDate(dk(new Date(x.doneAt || Date.now()))) : dueLabel(x.due)}</small></span>
+        <button class="linkish" data-td-del="${esc(x.id)}" title="Delete">×</button></div>`; };
+    sec.innerHTML = `
+      <div class="td-add">
+        <input type="text" id="tdText" maxlength="160" placeholder="What needs doing? e.g. Read chapter 5" autocomplete="off">
+        <div class="td-when">${quick.map(([l, n]) => { const k = n == null ? "" : addDays(t, n); return `<button class="chip${tdDue === k ? " on" : ""}" data-td-when="${k}">${l}</button>`; }).join("")}
+          <input type="date" id="tdDate" value="${tdDue && !quick.some(([, n]) => n != null && addDays(t, n) === tdDue) ? tdDue : ""}" min="${t}" title="Pick a date"></div>
+        <div class="yr-row"><select id="tdSubj"><option value="">No subject</option>${subs().map(([id, s]) => `<option value="${esc(id)}" ${id === tdSubj ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+          <button class="btn go" id="tdAdd">Add task</button></div>
+      </div>
+      ${groups.map(g => `<h3 class="td-h ${g.cls}">${esc(g.label)} <small>${g.items.length}</small></h3>${g.items.map(row).join("")}`).join("") || `<div class="empty">Nothing to do yet — add your first task above.</div>`}
+      ${done.length ? `<button class="linkish td-toggle" id="tdShowDone">${showDone ? "Hide" : "Show"} done (${todos.data.list.filter(x => x.done).length})</button>${showDone ? done.map(row).join("") : ""}` : ""}`;
+  }
+  function addTodo() {
+    const text = ($("tdText").value || "").trim();
+    if (!text) { ST.toast("Write the task first", "#eb8c6a"); return; }
+    todos.data.list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: text.slice(0, 160), due: tdDue || null, sid: $("tdSubj").value || null, done: false, created: Date.now() });
+    tdSubj = "";      // start the next task without a subject
+    todos.save(); renderTodos(); renderNext();
+    ST.toast(`Task added · ${dueLabel(tdDue || null)}`, "#6fcf97");
+    setTimeout(() => $("tdText") && $("tdText").focus(), 0);
+  }
+  function toggleTodo(id) {
+    const x = todos.data.list.find(y => y.id === id); if (!x) return;
+    x.done = !x.done; x.doneAt = x.done ? Date.now() : null;
+    todos.save();
+    // a little gold for finished tasks (up to 5 a day)
+    if (x.done && window.Empire && window.Empire.grant && window.Empire.core && window.Empire.core.st) {
+      const got = JSON.parse(localStorage.getItem("studyTimer.todoGold") || "{}"), t = todayK();
+      if ((got[t] || 0) < 5 && !x.paid) { got[t] = (got[t] || 0) + 1; x.paid = true; localStorage.setItem("studyTimer.todoGold", JSON.stringify({ [t]: got[t] })); window.Empire.grant(10, `Task done: ${x.t} (+10 gold)`); todos.save(); }
+      ST.toast("Done ✓", "#6fcf97");
+    }
+    renderTodos(); renderNext();
+  }
+  document.addEventListener("click", e => {
+    const sec = $("tab-todo"); if (!sec || !sec.contains(e.target)) return;
+    const w = e.target.closest("[data-td-when]");
+    if (w) { tdDue = w.dataset.tdWhen; tdSubj = $("tdSubj").value; const keep = $("tdText").value; renderTodos(); $("tdText").value = keep; $("tdText").focus(); return; }
+    if (e.target.id === "tdAdd") addTodo();
+    const d = e.target.closest("[data-td-done]"); if (d) toggleTodo(d.dataset.tdDone);
+    const x = e.target.closest("[data-td-del]");
+    if (x) { todos.data.list = todos.data.list.filter(y => y.id !== x.dataset.tdDel); todos.save(); renderTodos(); renderNext(); }
+    if (e.target.id === "tdShowDone") { showDone = !showDone; renderTodos(); }
+  });
+  document.addEventListener("change", e => { if (e.target.id === "tdDate" && e.target.value) { tdDue = e.target.value; const keep = $("tdText").value; renderTodos(); $("tdText").value = keep; } });
+  document.addEventListener("keydown", e => { if (e.target.id === "tdText" && e.key === "Enter") { e.preventDefault(); addTodo(); } });
+
   // "next up" on the timer screen
   function renderNext() {
     let el = $("planNext");
@@ -269,18 +346,26 @@
     el.hidden = !nu || nu.sid === ST.currentSubject();
     if (nu) el.innerHTML = `Next up: <b>${esc(subj(nu.sid).name)}</b> · ${fmtM(nu.left)} left`;
     el.onclick = () => { if (nu) ST.setSubject(nu.sid); };
+    // tasks due today (or overdue) under the clock
+    let td = $("todoStrip");
+    if (!td && below) { td = document.createElement("div"); td.id = "todoStrip"; td.className = "emp-strip link todo-strip"; below.appendChild(td); td.onclick = () => ST.openPanel("todo"); }
+    if (td) {
+      const due = dueNow(), late = due.filter(x => x.due < todayK()).length;
+      td.hidden = !due.length;
+      td.innerHTML = due.length ? `☑ ${due.length} task${due.length === 1 ? "" : "s"} today${late ? ` <span class="late">· ${late} overdue</span>` : ""}: ${due.slice(0, 2).map(x => esc(x.t)).join(", ")}${due.length > 2 ? "…" : ""}` : "";
+    }
   }
   function refresh() {
     renderNext();
     const p = $("panel");
-    if (p && !p.hidden) { if (!$("tab-plan").hidden) renderPlan(); if (!$("tab-cards").hidden && !$("tab-cards").contains(document.activeElement)) renderCards(); }
+    if (p && !p.hidden) { if (!$("tab-todo").hidden && !$("tab-todo").contains(document.activeElement)) renderTodos(); if (!$("tab-plan").hidden) renderPlan(); if (!$("tab-cards").hidden && !$("tab-cards").contains(document.activeElement)) renderCards(); }
   }
   window.addEventListener("studytimer:change", refresh);
   setInterval(renderNext, 60000);
   setTimeout(renderNext, 300);
 
   window.Tools = {
-    renderPlan, renderCards,
+    renderPlan, renderCards, renderTodos,
     // planned minutes per subject for a given day (used by the empire's daily decrees)
     planFor: k => planDay(k).map(x => ({ sid: x.sid, secs: x.mins * 60 })),
     dueCount: () => due().length,
